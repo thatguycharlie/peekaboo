@@ -1,4 +1,4 @@
-**Live: TODO — add the URL after deploying**
+**Live: https://thatguycharlie.github.io/peekaboo/**
 
 # Peekaboo
 
@@ -9,6 +9,10 @@ If nobody taps for 5 seconds, the animal peeks out to invite a tap.
 
 No reading, no menus, no way to lose. Sounds are generated in the
 browser (no audio files) and kept quiet.
+
+## Source
+
+https://github.com/thatguycharlie/peekaboo
 
 ## Development
 
