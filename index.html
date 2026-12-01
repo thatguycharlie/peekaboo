@@ -1,0 +1,224 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#ffe9a8">
+<title>Peekaboo</title>
+<style>
+  html, body {
+    margin: 0;
+    height: 100%;
+    overflow: hidden;
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+  body {
+    background: var(--bg, #ffe9a8);
+    transition: background 0.8s;
+  }
+  #spot {
+    position: absolute;
+    width: 60vmin;
+    height: 60vmin;
+    left: 50%;
+    top: 50%;
+    transform: translate(-50%, -50%);
+    transition: left 0.6s ease-in-out, top 0.6s ease-in-out;
+  }
+  .emoji {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    line-height: 1;
+  }
+  #animal {
+    font-size: 46vmin;
+    opacity: 0;
+    transform: translateY(25%) scale(0.4);
+    transition: transform 0.45s cubic-bezier(.34, 1.56, .64, 1), opacity 0.2s;
+  }
+  #cover {
+    font-size: 56vmin;
+    transition: transform 0.45s ease-in-out, opacity 0.45s;
+  }
+  #spot.shown #animal { opacity: 1; transform: none; }
+  #spot.shown #cover { opacity: 0; transform: translateY(60%) scale(0.5); }
+  #spot.peek #animal { opacity: 1; transform: translateY(-28%) scale(0.6); }
+  #animal.wiggle { animation: wiggle 0.5s; }
+  @keyframes wiggle {
+    0%, 100% { rotate: 0deg; }
+    25% { rotate: -12deg; }
+    75% { rotate: 12deg; }
+  }
+  .spark {
+    position: absolute;
+    font-size: 10vmin;
+    pointer-events: none;
+    transform: translate(-50%, -50%);
+    transition: transform 0.9s ease-out, opacity 0.9s ease-out;
+  }
+</style>
+</head>
+<body>
+<div id="spot">
+  <div id="animal" class="emoji">🐶</div>
+  <div id="cover" class="emoji">☁️</div>
+</div>
+<script>
+const animals = ['🐶', '🐱', '🐰', '🐻', '🐼', '🐸', '🐥', '🐵', '🐮', '🐷', '🦁', '🐨'];
+const covers = ['☁️', '🌳', '📦', '🧺', '🌷'];
+const colors = ['#ffe9a8', '#c9f2d4', '#cfe6ff', '#ffd6e0', '#e6dcff'];
+const notes = [523.25, 587.33, 659.25, 783.99, 880];
+
+const SHOW_MS = 2500;
+const IDLE_PEEK_MS = 5000;
+
+const spot = document.getElementById('spot');
+const animalEl = document.getElementById('animal');
+const coverEl = document.getElementById('cover');
+
+let state = 'hidden'; // hidden -> shown -> moving -> hidden
+let lastAnimal = 0;
+let idleTimer;
+let audio;
+
+function pick(list) {
+  return list[Math.floor(Math.random() * list.length)];
+}
+
+function nextAnimal() {
+  let i;
+  do {
+    i = Math.floor(Math.random() * animals.length);
+  } while (i === lastAnimal);
+  lastAnimal = i;
+  return animals[i];
+}
+
+// iPhones keep audio suspended until a real user gesture, so every
+// tap tries to resume it. Sounds scheduled while suspended play on resume.
+function getAudio() {
+  if (!audio) audio = new (window.AudioContext || window.webkitAudioContext)();
+  if (audio.state === 'suspended') audio.resume();
+  return audio;
+}
+
+function tone(freq, delay, length, type = 'triangle', volume = 0.2) {
+  const ctx = getAudio();
+  const t = ctx.currentTime + delay;
+  const osc = ctx.createOscillator();
+  const gain = ctx.createGain();
+  osc.type = type;
+  osc.frequency.value = freq;
+  gain.gain.setValueAtTime(0.0001, t);
+  gain.gain.exponentialRampToValueAtTime(volume, t + 0.02);
+  gain.gain.exponentialRampToValueAtTime(0.0001, t + length);
+  osc.connect(gain).connect(ctx.destination);
+  osc.start(t);
+  osc.stop(t + length + 0.05);
+}
+
+function playPeekaboo() {
+  tone(523.25, 0, 0.18);
+  tone(659.25, 0.18, 0.18);
+  tone(783.99, 0.36, 0.6);
+}
+
+function playBoop() {
+  tone(pick(notes), 0, 0.25, 'sine', 0.18);
+}
+
+function playHide() {
+  tone(392, 0, 0.25, 'sine', 0.08);
+}
+
+function sparkle() {
+  const rect = spot.getBoundingClientRect();
+  const cx = rect.left + rect.width / 2;
+  const cy = rect.top + rect.height / 2;
+  for (let i = 0; i < 8; i++) {
+    const s = document.createElement('div');
+    s.className = 'spark';
+    s.textContent = '✨';
+    s.style.left = cx + 'px';
+    s.style.top = cy + 'px';
+    document.body.appendChild(s);
+    const angle = (i / 8) * Math.PI * 2;
+    const dist = 35 + Math.random() * 10;
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      s.style.transform = `translate(-50%, -50%) translate(${Math.cos(angle) * dist}vmin, ${Math.sin(angle) * dist}vmin)`;
+      s.style.opacity = 0;
+    }));
+    setTimeout(() => s.remove(), 1000);
+  }
+}
+
+function moveSpot() {
+  spot.style.left = 35 + Math.random() * 30 + '%';
+  spot.style.top = 35 + Math.random() * 30 + '%';
+}
+
+function reveal() {
+  state = 'shown';
+  clearTimeout(idleTimer);
+  spot.classList.remove('peek');
+  spot.classList.add('shown');
+  playPeekaboo();
+  sparkle();
+  setTimeout(hide, SHOW_MS);
+}
+
+function hide() {
+  state = 'moving';
+  coverEl.textContent = pick(covers);
+  spot.classList.remove('shown');
+  playHide();
+  setTimeout(() => {
+    animalEl.textContent = nextAnimal();
+    document.body.style.setProperty('--bg', pick(colors));
+    moveSpot();
+    state = 'hidden';
+    waitForTap();
+  }, 500);
+}
+
+function wiggle() {
+  animalEl.classList.remove('wiggle');
+  void animalEl.offsetWidth; // restart the animation
+  animalEl.classList.add('wiggle');
+  playBoop();
+}
+
+// If nobody taps for a while, the animal peeks out to invite a tap.
+function waitForTap() {
+  clearTimeout(idleTimer);
+  idleTimer = setTimeout(() => {
+    if (state !== 'hidden') return;
+    spot.classList.add('peek');
+    playBoop();
+    setTimeout(() => spot.classList.remove('peek'), 1200);
+    waitForTap();
+  }, IDLE_PEEK_MS);
+}
+
+document.addEventListener('pointerdown', (e) => {
+  e.preventDefault();
+  getAudio();
+  if (state === 'hidden') reveal();
+  else if (state === 'shown') wiggle();
+});
+document.addEventListener('pointerup', getAudio);
+document.addEventListener('touchstart', (e) => e.preventDefault(), { passive: false });
+document.addEventListener('touchend', getAudio);
+document.addEventListener('contextmenu', (e) => e.preventDefault());
+
+waitForTap();
+</script>
+</body>
+</html>
